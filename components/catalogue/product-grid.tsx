@@ -1,11 +1,10 @@
 "use client"
 
-import type { Product } from "@/data/products"
-import { ProductCard } from "./product-card"
+import { ProductCard, type ProductFromApi } from "./product-card"
 import { motion } from "framer-motion"
 
 interface ProductGridProps {
-  products: Product[]
+  products: ProductFromApi[]
 }
 
 export function ProductGrid({ products }: ProductGridProps) {

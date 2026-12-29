@@ -5,6 +5,7 @@ import "./globals.css"
 import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
 import { CartProvider } from "@/components/cart/cart-provider"
+import { ShoppingAssistant } from "@/components/assistant/shopping-assistant"
 
 const inter = Inter({ subsets: ["latin"] })
 
@@ -28,6 +29,7 @@ export default function RootLayout({
           <Header />
           <main className="min-h-screen">{children}</main>
           <Footer />
+          <ShoppingAssistant />
         </CartProvider>
       </body>
     </html>

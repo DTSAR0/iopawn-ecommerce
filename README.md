@@ -1,217 +1,54 @@
-# IOPAWN - Fine Jewellery E-commerce
+# IOPAWN jewellery store and AI shopping assistant
 
-A modern, minimalist e-commerce site for contemporary jewellery built with Next.js 14, TypeScript, and Tailwind CSS.
+IOPAWN is a Next.js storefront for a PostgreSQL-backed jewellery catalogue. A separate FastAPI service adds read-only shopping assistance: natural-language discovery, budget filtering, current price and stock verification, comparison of identified products, return-policy answers with a source link, and a deterministic content recommendation baseline. The assistant appears in a floating panel without changing the existing storefront layout.
 
-## Features
+The business problem is helping shoppers find relevant catalogue items while keeping factual claims tied to the store database. This repository is an engineering project, not evidence of measured sales or conversion gains.
 
-- **Modern Design**: Silver-dominated color palette with glassmorphism effects
-- **Responsive Layout**: Optimized for desktop, tablet, and mobile devices
-- **Product Catalogue**: Interactive product grid with hover animations
-- **Product Details**: Image slideshow, specifications, and quantity selection
-- **Shopping Cart**: Side drawer with real-time updates using Zustand
-- **Smooth Animations**: Framer Motion for elegant transitions
-- **Accessibility**: ARIA labels, focus management, and keyboard navigation
-- **SEO Optimized**: Meta tags and semantic HTML structure
+## Current architecture
 
-## Tech Stack
+```mermaid
+flowchart LR
+  User[Shopper] --> Next[Next.js 15 storefront]
+  Next --> Proxy[Signed-cookie AI proxy]
+  Proxy --> FastAPI[FastAPI + LangGraph]
+  FastAPI --> Catalogue[Paginated store catalogue API]
+  Catalogue --> Prisma[Prisma + store PostgreSQL]
+  FastAPI --> Retrieval[BM25 / optional semantic and hybrid retrieval]
+  Retrieval --> Vectors[(Separate pgvector database)]
+  FastAPI --> Returns[Published returns page]
+  FastAPI --> Model[Mock / optional OpenAI-compatible / Ollama]
+```
 
-- **Framework**: Next.js 14 with App Router
-- **Language**: TypeScript
-- **Styling**: Tailwind CSS with custom silver theme
-- **UI Components**: shadcn/ui
-- **Icons**: Lucide React
-- **Animations**: Framer Motion
-- **State Management**: Zustand
-- **Image Optimization**: Next.js Image component
+The original site uses React 19, TypeScript, Tailwind, Zustand, Stripe, Resend, and Prisma. The AI service uses Python 3.12+, FastAPI, Pydantic, LangGraph, HTTPX, and optional Sentence Transformers plus pgvector. Store products remain authoritative for IDs, description, integer-cent price, stock, category, and product links. The vector index stores search representations only.
 
-## Getting Started
+## Demonstration
 
-### Prerequisites
+1. Open the storefront and click **Ask IOPAWN**.
+2. Ask “Find rings under $100”. Results link to real product pages and display current price and stock.
+3. Ask “Compare the first two” if two products were returned. The agent re-reads those products from the store.
+4. Ask about returns. The answer links to the published returns page.
 
-- Node.js 18+ 
-- pnpm (recommended) or npm
-- PostgreSQL database
-- Resend account for email sending
-- Stripe account for payments
+The store currently formats prices in USD. A PLN, EUR, or GBP budget is refused rather than converted without a verified exchange rate. The default mock provider does not need an API key. Semantic and hybrid modes require a separately populated vector index and model download.
 
-### Installation
+## Local setup
 
-1. Clone the repository:
-\`\`\`bash
-git clone <repository-url>
-cd iopawn-ecommerce
-\`\`\`
+1. Supply the existing store's `DATABASE_URL` and `DIRECT_URL` to Next.js. Other store features may require the existing Stripe and Resend variables. Do not run the existing seed script on live data; it deletes orders and products.
+2. Install JavaScript dependencies with `pnpm install --frozen-lockfile`, then run `pnpm dev`.
+3. In [ai-service/](./ai-service/), use Python 3.12+, install `pip install -e '.[dev]'`, and run `uvicorn app.main:app --reload --port 8000`.
+4. Set `AI_SERVICE_URL` for the Next.js server and `IOPAWN_API_URL` for the Python service if the defaults `http://localhost:8000` and `http://localhost:3000` do not match your setup.
 
-2. Install dependencies:
-\`\`\`bash
-pnpm install
-\`\`\`
+Detailed AI configuration, indexing, Docker commands, API examples, testing, evaluation, security, and limitations are in the [AI service guide](./ai-service/README.md). The [progress checklist](./PROGRESS.md) records the audit and unverified work.
 
-3. Set up environment variables:
-   Create a `.env.local` file in the root directory with the following variables:
-   \`\`\`bash
-   DATABASE_URL="postgresql://username:password@localhost:5432/iopawn_ecommerce"
-   DIRECT_URL="postgresql://username:password@localhost:5432/iopawn_ecommerce"
-   STRIPE_SECRET_KEY="sk_test_..."
-   STRIPE_WEBHOOK_SECRET="whsec_..."
-   RESEND_API_KEY="re_..."
-   EMAIL_FROM="orders@yourdomain.com"
-   NEXT_PUBLIC_SITE_URL="http://localhost:3000"
-   \`\`\`
+## Database and safety boundaries
 
-4. Start the development server:
-\`\`\`bash
-pnpm dev
-\`\`\`
+The existing Prisma schema has `Category`, `Product`, and `Order`. It does **not** contain product images or variants, user accounts, a server-side cart, or interaction events. The assistant does not claim image-based search, authenticated cart actions, or collaborative filtering on these data. It never initiates payment or modifies orders. No destructive store database migration was introduced for the assistant.
 
-5. Open [http://localhost:3000](http://localhost:3000) in your browser
+The AI proxy assigns a signed, HttpOnly anonymous session cookie. For production, configure a stable `AI_SESSION_SECRET`, a shared `AI_INTERNAL_TOKEN`, HTTPS, network restrictions, and a distributed session and rate-limit store. The current memory and rate limiter are process-local development implementations. Untrusted product and policy text is never executed as instructions.
 
-## Project Structure
+## Tests and measured results
 
-\`\`\`
-iopawn-ecommerce/
-├── app/                    # Next.js App Router pages
-│   ├── about/             # About page
-│   ├── catalogue/         # Product catalogue
-│   ├── product/[id]/      # Dynamic product pages
-│   ├── globals.css        # Global styles
-│   ├── layout.tsx         # Root layout
-│   └── page.tsx           # Home page
-├── components/            # Reusable components
-│   ├── about/            # About page components
-│   ├── cart/             # Shopping cart components
-│   ├── catalogue/        # Product listing components
-│   ├── home/             # Homepage components
-│   ├── layout/           # Layout components
-│   ├── product/          # Product detail components
-│   └── ui/               # Base UI components
-├── data/                 # Mock data
-│   └── products.ts       # Product data
-├── lib/                  # Utilities and stores
-│   ├── store.ts          # Zustand cart store
-│   └── utils.ts          # Helper functions
-└── public/               # Static assets
-\`\`\`
+The Python test suite and TypeScript check are configured in [CI](./.github/workflows/ai-checks.yml). In the current local environment, they could not be executed because Node and Docker were absent and the available Python command requires missing macOS developer tools. The 20 starter evaluation prompts parse as JSON; they are not reviewed relevance judgments. No retrieval, recommendation, or performance benchmark results are claimed. Reproduce ranking results with reviewed labels using the commands in the [AI service guide](./ai-service/README.md).
 
-## Key Features
+## Next engineering steps
 
-### Design System
-
-- **Primary Color**: Muted sapphire (#4d6aff) for CTAs and accents
-- **Silver Palette**: Various shades of silver (#c0c0c0) for the main theme
-- **Typography**: Inter font with light weights for elegance
-- **Shadows**: Custom silver shadows for depth
-- **Border Radius**: Rounded corners (2xl) for modern feel
-
-### Components
-
-- **Header**: Sticky navigation with cart indicator
-- **Hero**: Full-width section with gradient background
-- **Product Grid**: Responsive masonry layout
-- **Product Card**: Hover effects with image scaling
-- **Cart Drawer**: Slide-over panel with backdrop blur
-- **Timeline**: Animated milestone display
-
-### Animations
-
-- **Page Transitions**: Smooth fade-in effects
-- **Hover States**: Subtle lift and shadow changes
-- **Loading States**: Skeleton screens and spinners
-- **Scroll Animations**: Elements animate into view
-
-## Customization
-
-### Colors
-
-Edit the color palette in \`tailwind.config.ts\`:
-
-\`\`\`typescript
-colors: {
-  primary: "#4d6aff",
-  silver: {
-    50: "#f8f9fa",
-    // ... other shades
-  }
-}
-\`\`\`
-
-### Products
-
-Add or modify products in \`data/products.ts\`:
-
-\`\`\`typescript
-export const products: Product[] = [
-  {
-    id: "unique-id",
-    name: "Product Name",
-    description: "Product description",
-    price: 299,
-    images: ["image-url"],
-    category: "Category",
-    material: "Material",
-    weight: "Weight",
-    size: "Size",
-    featured: true
-  }
-]
-\`\`\`
-
-## Performance
-
-- **Image Optimization**: Next.js Image component with lazy loading
-- **Code Splitting**: Automatic route-based splitting
-- **Bundle Analysis**: Use \`pnpm build\` to analyze bundle size
-- **Caching**: Static generation for product pages
-
-## Accessibility
-
-- **Keyboard Navigation**: Full keyboard support
-- **Screen Readers**: Proper ARIA labels and semantic HTML
-- **Focus Management**: Visible focus indicators
-- **Color Contrast**: High contrast text for readability
-
-## Browser Support
-
-- Chrome 90+
-- Firefox 88+
-- Safari 14+
-- Edge 90+
-
-## License
-
-This project is for demonstration purposes. All rights reserved.
-
-## Support
-
-For questions or support, please contact the development team.
-\`\`\`
-
-\`\`\`
-
-This completes the IOPAWN e-commerce site with all the requested features:
-
-🎨 **Design & Branding**:
-- Silver-dominated color palette with muted sapphire accents
-- Glassmorphism effects and smooth animations
-- Minimalist, elegant aesthetic
-
-🏗️ **Technical Stack**:
-- Next.js 14 with App Router and TypeScript
-- Tailwind CSS with custom silver theme
-- Zustand for cart state management
-- Framer Motion for animations
-- shadcn/ui components
-
-📱 **Features**:
-- Responsive design (mobile-first)
-- Product catalogue with hover effects
-- Detailed product pages with image slideshow
-- Shopping cart with side drawer
-- About page with animated timeline
-- Accessibility features with ARIA labels
-
-🚀 **Ready to Run**:
-- Complete file structure
-- Mock product data
-- Development setup instructions
-- Self-contained (no external services needed)
+Add a verified image source, publish delivery guidance as a server-accessible policy, add user authentication and a server-side cart before enabling AI cart tools, collect consent-based interaction events before collaborative modeling, and validate the optional semantic path with a populated catalogue and reviewed held-out evaluation set.

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>IOPAWN — звіт про зміни AI-помічника</title>
+<style>
+@page { size: A4; margin: 18mm 17mm 17mm; }
+* { box-sizing: border-box; }
+body { font: 10.2pt/1.42 Arial, Helvetica, sans-serif; color: #172334; margin: 0; }
+h1 { font-size: 23pt; line-height: 1.14; color: #10223a; margin: 0 0 6mm; }
+h2 { font-size: 14pt; color: #123d67; margin: 8mm 0 3mm; padding-bottom: 1.5mm; border-bottom: 1px solid #bdd0df; break-after: avoid; }
+h3 { font-size: 11pt; color: #163d61; margin: 5mm 0 1.5mm; break-after: avoid; }
+p { margin: 0 0 2.8mm; }
+ul, ol { margin: 1.5mm 0 3mm; padding-left: 6mm; }
+li { margin: 0 0 1.2mm; }
+code { font: 9pt Menlo, Consolas, monospace; background: #f1f5f8; padding: 0 1mm; overflow-wrap: anywhere; }
+pre { background: #f1f5f8; border-left: 3px solid #447ca8; padding: 2.5mm; font: 8.5pt/1.4 Menlo, Consolas, monospace; white-space: pre-wrap; break-inside: avoid; }
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.2pt; }
+th { background: #e8f0f6; color: #173b5d; text-align: left; }
+td, th { border: 1px solid #cad6df; padding: 2mm; vertical-align: top; }
+tr { break-inside: avoid; }
+.subtitle { font-size: 11.5pt; color: #50647b; margin-bottom: 7mm; }
+.box { background: #ecf4f9; border-left: 4px solid #2878ad; padding: 3mm 4mm; margin: 4mm 0 6mm; }
+.muted { color: #536477; }
+.small { font-size: 8.7pt; }
+.page { break-before: page; }
+.tag { display: inline-block; background: #dcecdc; color: #24532d; font-weight: bold; padding: .5mm 1.5mm; border-radius: 2mm; font-size: 8pt; }
+.tag.pending { background: #fff0d6; color: #875400; }
+</style>
+</head>
+<body>
+<h1>Звіт про зміни AI-помічника IOPAWN</h1>
+<p class="subtitle">Що реалізовано, як це працює, що перевірено і що залишилося зробити · 26 листопада 2026 року</p>
+<div class="box"><strong>Стан роботи.</strong> Підготовлено архітектуру та код AI-помічника для магазину Next.js. Базовий режим працює за задумом без платної моделі: пошук BM25 і детермінований mock-провайдер. Семантичний пошук, гібридне ранжування та зовнішні мовні моделі є опційними. У поточному середовищі запуск тестів, збірки й бенчмарків не відбувся; готовність до продакшену не підтверджена.</div>
+
+<h2>1. Вихідний стан і мета змін</h2>
+<p>Магазин використовує Next.js 15, React 19, Prisma та PostgreSQL. У товару є ID, назва, slug, опис, ціна в центах, залишок, категорія, прапорець featured і часові мітки. Ціни відображаються в USD. У схемі немає зображень, варіантів, матеріалу чи кольору. Кошик зберігається у браузері через Zustand; підтвердженої серверної автентифікації та кошика користувача немає.</p>
+<p>Мета змін — дати покупцеві відповіді на основі актуального каталогу: знаходити товари, рекомендувати, порівнювати, перевіряти наявність і пояснювати опубліковану політику повернення. Помічник має показувати реальні ціни та залишки, а не трактувати векторний індекс чи відповідь моделі як джерело істини.</p>
+
+<h2>2. Схема роботи</h2>
+<pre>Браузер / панель чату
+        ↓
+Next.js API-проксі / підписана анонімна сесія
+        ↓
+FastAPI / LangGraph-агент
+   ├─ каталог Next.js → Prisma → PostgreSQL магазину
+   ├─ BM25 або опційний pgvector / гібрид / reranker
+   ├─ опублікована сторінка повернень
+   ├─ обмежена пам’ять анонімної сесії
+   └─ mock або опційний OpenAI-сумісний / Ollama-планувальник</pre>
+<p>Сервіс AI отримує товари через обмежене API магазину й не підключається безпосередньо до його бази. Окрема база pgvector містить лише пошуковий індекс. Перед показом товарів сервіс знову звертається до актуального каталогу.</p>
+
+<h2>3. Зміни у магазині та інтерфейсі</h2>
+<table><thead><tr><th>Файли</th><th>Що зроблено і навіщо</th></tr></thead><tbody>
+<tr><td><code>app/api/ai/products/route.ts</code><br><code>app/api/ai/products/[id]/route.ts</code></td><td>Додано обмежений посторінковий список товарів і читання окремого товару. Контракт віддає фактичні поля каталогу для AI-сервісу та зберігає магазин джерелом актуальної ціни й наявності.</td></tr>
+<tr><td><code>app/api/ai/chat/route.ts</code></td><td>Проксі пересилає чат-запити до FastAPI, призначає підписану анонімну сесію в HttpOnly cookie, перевіряє origin і розмір запиту; за потреби передає внутрішній токен із сервера.</td></tr>
+<tr><td><code>components/assistant/shopping-assistant.tsx</code><br><code>app/layout.tsx</code></td><td>Панель чату підключено до інтерфейсу. Є підказки для запитів, вибір мови, історія повідомлень, картки товарів і посилання на джерела, стан завантаження, повторна спроба та скасування запиту.</td></tr>
+<tr><td><code>app/product/[id]/page.tsx</code><br><code>components/catalogue/product-grid.tsx</code></td><td>Сторінку товару адаптовано до асинхронних параметрів маршруту Next.js 15; сітку товарів типізовано відповідно до фактичного API каталогу.</td></tr>
+</tbody></table>
+
+<h2>4. Зміни в AI-сервісі</h2>
+<table><thead><tr><th>Частина</th><th>Реалізація та пояснення</th></tr></thead><tbody>
+<tr><td>API і контракти<br><code>main.py</code>, <code>schemas.py</code>, <code>config.py</code></td><td>FastAPI надає health, readiness, локальні метрики, чат, пошук і рекомендації. Pydantic перевіряє запити та відповіді; налаштування винесено у змінні середовища.</td></tr>
+<tr><td>Інтеграція<br><code>integrations.py</code>, <code>tools.py</code></td><td>Клієнт каталогу читає сторінки, нормалізує поля, має тайм-аути й повторні спроби для тимчасових помилок. Інструменти читають товари; операції з кошиком відхиляються.</td></tr>
+<tr><td>Агент і моделі<br><code>agent.py</code>, <code>llm.py</code></td><td>LangGraph маршрутизує пошук, рекомендації, порівняння, наявність, політики та запити щодо кошика. Mock — стандартний провайдер; OpenAI-сумісний API й Ollama можуть формувати план наміру/запиту. План проходить перевірку дозволених дій і не змінює факти каталогу.</td></tr>
+<tr><td>Пошук<br><code>retrieval.py</code>, <code>embeddings.py</code>, <code>vector_index.py</code></td><td>BM25 працює локально за текстом поточного каталогу. Опційні багатомовні E5-ембеддинги зберігаються у pgvector. Доступні семантичний пошук, гібрид через Reciprocal Rank Fusion і додаткове переранжування cross-encoder. Ціна та залишок беруться тільки з магазину.</td></tr>
+<tr><td>Пам’ять і політики<br><code>memory.py</code>, <code>policies.py</code></td><td>Анонімний контекст зберігається в пам’яті процесу 30 хвилин із лімітами історії. Це дає змогу зберегти бюджет для наступного запиту й порівняти вже показані товари. Відповіді про повернення спираються на опубліковану сторінку та ведуть до неї.</td></tr>
+<tr><td>Рекомендації<br><code>recommendations.py</code></td><td>Зроблено базову модель для нових товарів: враховує текст, категорію, наявність і ціну; featured використовується як додаткова ознака. Даних взаємодій покупців для колаборативних рекомендацій немає.</td></tr>
+<tr><td>Оцінювання<br><code>evaluation.py</code></td><td>Додано обчислення метрик ранжування та бюджетного обмеження. Скрипт бенчмарку вимагає перевірених людиною міток релевантності й не підміняє їх вигаданими оцінками.</td></tr>
+</tbody></table>
+
+<h2>5. Індекс, запуск та документація</h2>
+<ul>
+<li><code>scripts/index_products.py</code> синхронізує змінені товари за хешем, оновлює метадані, видаляє відсутні ID після повного непорожнього завантаження; має команди <code>sync</code>, <code>validate</code> і <code>rebuild</code>. Порожній каталог не стирає індекс.</li>
+<li><code>scripts/generate_eval_cases.py</code>, <code>benchmark_retrieval.py</code>, <code>plot_benchmark.py</code> готують приклади, порівняння режимів пошуку й графік результатів за наявності реального каталогу та перевірених міток.</li>
+<li><code>datasets/evaluation_queries.json</code> містить 20 стартових запитів із мітками наміру; <code>datasets/README.md</code> пояснює подальше ручне маркування.</li>
+<li><code>ai-service/Dockerfile</code>, <code>compose.ai.dev.yml</code>, <code>.env.example</code> і <code>ai-service/.env.example</code> описують локальну конфігурацію. Compose передбачає окрему векторну базу; профіль магазину використовує вже наявну базу.</li>
+<li><code>.github/workflows/ai-checks.yml</code> налаштовано для Python 3.12, тестів і Ruff. Оновлено кореневий <code>README.md</code>, <code>ai-service/README.md</code>, <code>PROGRESS.md</code>, звіт реалізації, картку моделі та даних, нотатки про безпеку й розгортання та нотатки експериментів.</li>
+</ul>
+<p>Схему БД магазину не змінено. Міграції й seed не запускалися. Окрему таблицю <code>ai_product_embeddings</code> і HNSW-індекс створить скрипт індексації лише після явного запуску на виділеній базі pgvector. Початковий seed магазину видаляє замовлення й товари, тому його не запускали.</p>
+
+<h2>6. Захист і межі доступу</h2>
+<ul>
+<li>Підписана HttpOnly cookie відокремлює анонімні сесії. Внутрішній токен між Next.js і FastAPI опційний для розробки, але потрібен разом із мережевим обмеженням у продакшені.</li>
+<li>Запити мають перевірки розміру й формату; FastAPI застосовує локальний ліміт частоти. У журналах немає текстів повідомлень чи секретів.</li>
+<li>Вихід моделі перевіряється як обмежений план. Опис товару та текст політики обробляються як дані. Дії з кошиком, замовленнями й оплатою AI-сервіс не виконує.</li>
+<li>Пам’ять і ліміт частоти живуть в одному процесі; для кількох інстансів потрібне спільне сховище. Повного захисту від prompt injection цей код не гарантує.</li>
+</ul>
+
+<h2>7. Перевірки та фактичні результати</h2>
+<table><thead><tr><th>Перевірка</th><th>Стан</th></tr></thead><tbody>
+<tr><td>Набір автоматичних тестів</td><td>Тести написані для валідації, інтеграції, ранжування, бюджету, пам’яті, політик, заборони кошика та планів провайдера. VS Code не знайшов виконуваних Python-тестів. Прямий запуск <code>/usr/bin/python3 -m pytest -q</code> зупинився до виконання через відсутність macOS developer tools; системний Python 3.9.6 нижчий за вимогу 3.12.</td></tr>
+<tr><td>Frontend, Docker, інтеграція</td><td>Node і Docker відсутні в PATH, тому збірку TypeScript/Next.js, Compose та наскрізний сценарій локально не виконано.</td></tr>
+<tr><td>Набір запитів</td><td>JSON зі стартовими запитами успішно прочитано через <code>jq</code>; підтверджено 20 записів.</td></tr>
+<tr><td>Якість пошуку й швидкість</td><td>Реального доступного каталогу, перевірених міток релевантності, завантажених моделей і pgvector для запуску бенчмарку немає. Значення Precision@K, Recall@K, MRR, NDCG, latency та вартості не заявляються.</td></tr>
+</tbody></table>
+
+<h2>8. Що залишилося</h2>
+<ol>
+<li>Запустити тести, Ruff, збірку frontend і Compose у середовищі з Python 3.12+, Node та Docker; виправити виявлені помилки.</li>
+<li>Підключити staging-каталог та окрему pgvector БД, перевірити синхронізацію і якість даних. Створити перевірену вибірку релевантності й виконати бенчмарк перед вибором режиму пошуку.</li>
+<li>Додати серверну автентифікацію, кошик і явне підтвердження перед будь-якими мутаціями. Поки цього немає, керування кошиком залишається вимкненим.</li>
+<li>Додати реальні зображення товарів та події взаємодії, перш ніж будувати пошук за фото чи колаборативні рекомендації.</li>
+<li>Перенести пам’ять сесій і rate limit до спільного сховища, додати моніторинг та перевірку відмов провайдерів перед публічним розгортанням. Потокові відповіді також не реалізовані.</li>
+</ol>
+<p class="small muted">Джерела всередині репозиторію: <code>ai-service/README.md</code>, <code>ai-service/docs/implementation-report.md</code>, <code>ai-service/docs/security-and-deployment.md</code>, <code>ai-service/docs/model-and-data-card.md</code>, <code>PROGRESS.md</code>. Цей документ описує стан коду на дату вище, а не підтверджений запуск у продакшені.</p>
+</body>
+</html>
