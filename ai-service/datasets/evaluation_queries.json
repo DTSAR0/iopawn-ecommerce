@@ -1,0 +1,22 @@
+[
+  {"query": "Find a silver ring", "intent": "product_search"},
+  {"query": "Show rings under $50", "intent": "product_search"},
+  {"query": "Find a necklace", "intent": "product_search"},
+  {"query": "Show earrings", "intent": "product_search"},
+  {"query": "Find bracelets", "intent": "product_search"},
+  {"query": "Find a gold ring", "intent": "product_search"},
+  {"query": "Show products below $100", "intent": "product_search"},
+  {"query": "Find something minimalist", "intent": "product_search"},
+  {"query": "Recommend a gift", "intent": "product_recommendation"},
+  {"query": "Suggest a ring", "intent": "product_recommendation"},
+  {"query": "Recommend silver jewellery", "intent": "product_recommendation"},
+  {"query": "Suggest something under $80", "intent": "product_recommendation"},
+  {"query": "Compare two rings", "intent": "product_comparison"},
+  {"query": "Compare gold and silver rings", "intent": "product_comparison"},
+  {"query": "Is this ring in stock?", "intent": "inventory_check"},
+  {"query": "Check inventory for earrings", "intent": "inventory_check"},
+  {"query": "Add this ring to cart", "intent": "cart_management"},
+  {"query": "Remove from cart", "intent": "cart_management"},
+  {"query": "What can you help me with?", "intent": "general_question"},
+  {"query": "Hello", "intent": "general_question"}
+]

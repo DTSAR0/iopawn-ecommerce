@@ -1,0 +1,43 @@
+name: AI service checks
+on:
+  push:
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install service
+        run: pip install -e '.[dev]'
+        working-directory: ai-service
+      - name: Lint
+        run: ruff check .
+        working-directory: ai-service
+      - name: Test
+        run: pytest -q
+        working-directory: ai-service
+      - name: Build Docker image
+        run: docker build -t iopawn-ai:test ai-service
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm build
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+          DIRECT_URL: postgresql://ci:ci@localhost:5432/ci
+          NEXT_PUBLIC_SITE_URL: http://localhost:3000

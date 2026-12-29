@@ -1,0 +1,54 @@
+services:
+  ai:
+    build: ./ai-service
+    environment:
+      IOPAWN_API_URL: ${IOPAWN_API_URL:-http://host.docker.internal:3000}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      RETRIEVAL_MODE: ${RETRIEVAL_MODE:-keyword}
+      DATABASE_URL: postgresql://iopawn_ai:${AI_DB_PASSWORD:?Set AI_DB_PASSWORD}@vector-db:5432/iopawn_ai
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:-}
+    ports:
+      - "8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      vector-db:
+        condition: service_healthy
+  store:
+    profiles: ["store"]
+    image: node:20-bookworm
+    working_dir: /store
+    command: sh -c "corepack enable && corepack prepare pnpm@9 --activate && pnpm install --frozen-lockfile && pnpm dev --hostname 0.0.0.0"
+    volumes:
+      - .:/store
+      - store_node_modules:/store/node_modules
+    environment:
+      DATABASE_URL: ${STORE_DATABASE_URL:-}
+      DIRECT_URL: ${STORE_DIRECT_URL:-}
+      AI_SERVICE_URL: http://ai:8000
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:-}
+      AI_SESSION_SECRET: ${AI_SESSION_SECRET:-}
+    ports:
+      - "3000:3000"
+    depends_on:
+      ai:
+        condition: service_healthy
+  vector-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: iopawn_ai
+      POSTGRES_USER: iopawn_ai
+      POSTGRES_PASSWORD: ${AI_DB_PASSWORD:?Set AI_DB_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - iopawn_ai_vector_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iopawn_ai -d iopawn_ai"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  iopawn_ai_vector_data:
+  store_node_modules:
